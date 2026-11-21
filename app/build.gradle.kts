@@ -32,6 +32,12 @@ android {
 }
 
 dependencies {
+    implementation(libs.koin.android)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    implementation(libs.androidx.lifecycle.livedata.ktx)
+    testImplementation("androidx.arch.core:core-testing:2.2.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("androidx.work:work-runtime:2.9.1")
     implementation(libs.androidx.activity.ktx)
