@@ -1,4 +1,5 @@
 <resources>
+    <string name="score_save_failed">Не удалось сохранить результат игры</string>
     <string name="gold_widget_title">Золото ЦБ</string>
     <string name="gold_widget_description">Круглый виджет с ценой золота за грамм</string>
     <string name="gold_widget_refresh">Нажмите, чтобы обновить курс золота</string>

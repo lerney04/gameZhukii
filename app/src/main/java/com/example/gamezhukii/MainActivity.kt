@@ -30,14 +30,18 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.tabs.TabLayoutMediator
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.android.ext.android.inject
 
 class MainActivity : AppCompatActivity() {
     private var selectedBirthDate: Calendar? = null
-    private lateinit var database: AppDatabase
+    private val database: AppDatabase by inject()
+    private val gameModel: GameViewModel by viewModel()
     private val databaseExecutor = Executors.newSingleThreadExecutor()
     private var savedPlayers: List<PlayerEntity> = emptyList()
-    private var activePlayer: PlayerEntity? = null
-    private var roundPlayer: PlayerEntity? = null
+    private var activePlayer: PlayerEntity?
+        get() = gameModel.activePlayer
+        set(value) { gameModel.activePlayer = value }
     private var loadedRecords: List<RecordEntry> = emptyList()
     private var restoredPlayerId: Long? = null
 
@@ -45,7 +49,6 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
-        database = AppDatabase.getInstance(this)
         restoredPlayerId = savedInstanceState
             ?.getLong(ACTIVE_PLAYER_ID_KEY, NO_PLAYER)
             ?.takeIf { it != NO_PLAYER }
@@ -132,11 +135,7 @@ class MainActivity : AppCompatActivity() {
             goldText.text = if (quote == null) getString(R.string.gold_game_unavailable)
             else getString(R.string.gold_game_status, quote.rublesPerGram, quote.date, quote.reward)
         }
-        showQuote(GoldPriceRepository.cached(this))
-        gameView.onGoldQuoteChanged = showQuote
-        GoldPriceRepository.refresh(this) { quote ->
-            runOnUiThread { if (!isDestroyed) showQuote(quote) }
-        }
+        gameModel.quote.observe(this, showQuote)
         val scoreView = findViewById<TextView>(R.id.gameScore)
         val timeView = findViewById<TextView>(R.id.gameTime)
         val startButton = findViewById<Button>(R.id.startGameButton)
@@ -159,11 +158,9 @@ class MainActivity : AppCompatActivity() {
                 stats.accuracy
             )
             resultPanel.visibility = View.VISIBLE
-            saveRoundResult(stats)
         }
         startButton.setOnClickListener {
             if (activePlayer == null) return@setOnClickListener
-            roundPlayer = activePlayer
             val preferences = getSharedPreferences(SETTINGS_NAME, MODE_PRIVATE)
             gameView.start(
                 GameConfig(
@@ -178,6 +175,16 @@ class MainActivity : AppCompatActivity() {
             resultPanel.visibility = View.GONE
         }
         restartButton.setOnClickListener { startButton.performClick() }
+        gameView.bind(gameModel)
+        startButton.visibility = if (gameModel.engine == null) View.VISIBLE else View.GONE
+        resultPanel.visibility = View.GONE
+        gameModel.engine?.takeIf { it.isFinished }?.stats()?.let { stats ->
+            gameView.onRoundFinished?.invoke(stats)
+        }
+        gameModel.saveError.observe(this) { error ->
+            if (error != null) Toast.makeText(this, R.string.score_save_failed, Toast.LENGTH_LONG).show()
+        }
+
     }
 
     private fun setupRules() {
@@ -229,9 +236,14 @@ class MainActivity : AppCompatActivity() {
             savedPlayers.getOrNull(position)?.let { player ->
                 selectPlayer(player)
                 displayPlayer(player)
+                Toast.makeText(
+                    this,
+                    getString(R.string.player_selected, player.fullName),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
-        reloadPlayers(restoredPlayerId)
+        reloadPlayers(activePlayer?.id ?: restoredPlayerId)
     }
 
     private fun setupRecords() {
@@ -256,7 +268,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         }
-        reloadRecords()
+        gameModel.recordsVersion.observe(this) { reloadRecords() }
     }
 
     private fun reloadRecords() {
@@ -328,11 +340,6 @@ class MainActivity : AppCompatActivity() {
         activePlayer = player
         restoredPlayerId = player.id
         updateGameAccess()
-        Toast.makeText(
-            this,
-            getString(R.string.player_selected, player.fullName),
-            Toast.LENGTH_SHORT
-        ).show()
     }
 
     private fun updateGameAccess() {
@@ -342,29 +349,6 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.select_player_before_game)
         } else {
             getString(R.string.active_player, player.fullName)
-        }
-    }
-
-    private fun saveRoundResult(stats: GameStats) {
-        val player = roundPlayer ?: return
-        databaseExecutor.execute {
-            val playedAt = System.currentTimeMillis()
-            val score = ScoreEntity(
-                0,
-                player.id,
-                stats.score,
-                player.difficulty,
-                playedAt
-            )
-            if (database.gameDao().insertScore(score) == -1L) {
-                database.gameDao().updateBestScore(
-                    player.id,
-                    stats.score,
-                    player.difficulty,
-                    playedAt
-                )
-            }
-            reloadRecords()
         }
     }
 

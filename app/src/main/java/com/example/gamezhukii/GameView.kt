@@ -39,32 +39,38 @@ class GameView @JvmOverloads constructor(
             BugType.RARE to BitmapFactory.decodeResource(resources, R.drawable.bug_rare)
         )
     }
-    private var engine: GameEngine? = null
+    private var model: GameViewModel? = null
+    private val engine: GameEngine? get() = model?.engine
     private var running = false
     private var lastFrameNanos = 0L
 
     var onStatsChanged: ((GameStats) -> Unit)? = null
     var onRoundFinished: ((GameStats) -> Unit)? = null
-    var onGoldQuoteChanged: ((GoldQuote?) -> Unit)? = null
+
+    fun bind(viewModel: GameViewModel) {
+        stop()
+        model = viewModel
+        resumeRound()
+        engine?.stats()?.let { onStatsChanged?.invoke(it) }
+        invalidate()
+    }
 
     fun start(config: GameConfig) {
         stop()
-        engine = GameEngine(config.copy(goldReward = GoldPriceRepository.cached(context)?.reward ?: 0))
-            .also { it.reset() }
-        val startedEngine = engine
-        GoldPriceRepository.refresh(context) { quote ->
-            post {
-                if (engine === startedEngine && quote != null) {
-                    startedEngine?.goldReward = quote.reward
-                }
-                onGoldQuoteChanged?.invoke(quote)
-            }
-        }
-        running = true
+        model?.start(config)
+        resumeRound()
+        engine?.stats()?.let { onStatsChanged?.invoke(it) }
+    }
+
+    private fun resumeRound() {
+        running = model?.running == true && windowVisibility == VISIBLE
         lastFrameNanos = 0L
-        gravitySensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-        onStatsChanged?.invoke(engine!!.stats())
-        postInvalidateOnAnimation()
+        if (running) {
+            gravitySensor?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            }
+            postInvalidateOnAnimation()
+        }
     }
 
     fun stop() {
@@ -82,10 +88,7 @@ class GameView @JvmOverloads constructor(
             Surface.ROTATION_270 -> -y to -x
             else -> -x to y
         }
-        engine?.apply {
-            tiltX += (screenX - tiltX) * 0.2f
-            tiltY += (screenY - tiltY) * 0.2f
-        }
+        model?.setTilt(screenX, screenY)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -93,11 +96,9 @@ class GameView @JvmOverloads constructor(
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
         if (visibility != VISIBLE) {
-            sensorManager.unregisterListener(this)
-            scream.release()
-        } else if (running) {
-            lastFrameNanos = 0L
-            gravitySensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+            stop()
+        } else {
+            resumeRound()
         }
     }
 
@@ -110,7 +111,7 @@ class GameView @JvmOverloads constructor(
             val now = System.nanoTime()
             if (lastFrameNanos != 0L) {
                 val delta = ((now - lastFrameNanos) / 1_000_000_000f).coerceAtMost(0.05f)
-                currentEngine.update(delta)
+                model?.update(delta)
             }
             lastFrameNanos = now
         }
@@ -147,11 +148,11 @@ class GameView @JvmOverloads constructor(
         if (engine?.bonusAvailable == true && bonusBounds.contains(event.x, event.y)) {
             if (gravitySensor == null) {
                 Toast.makeText(context, R.string.no_tilt_sensor, Toast.LENGTH_SHORT).show()
-            } else if (engine?.collectBonus() == true) {
+            } else if (model?.collectBonus() == true) {
                 scream.play()
             }
         } else {
-            engine?.tap(event.x / width, event.y / height)
+            model?.tap(event.x / width, event.y / height)
         }
         engine?.stats()?.let { onStatsChanged?.invoke(it) }
         performClick()
