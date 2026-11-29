@@ -9,11 +9,20 @@ import kotlinx.coroutines.launch
 /** Owns a round independently of the Activity and its drawing/sensor/audio resources. */
 class GameViewModel(
     private val rounds: RoundRepository,
-    private val quotes: GoldQuoteSource
+    private val quotes: GoldQuoteSource,
+    private val achievements: AchievementRepository
 ) : ViewModel() {
     var engine: GameEngine? = null
         private set
     var activePlayer: PlayerEntity? = null
+        set(value) {
+            val changed = field?.id != value?.id
+            field = value
+            if (changed) {
+                mutableAchievements.value = null
+                reloadAchievements()
+            }
+        }
     var roundPlayer: PlayerEntity? = null
         private set
     var running = false
@@ -26,6 +35,57 @@ class GameViewModel(
     private val mutableSaveError = MutableLiveData<Throwable?>()
     val saveError: LiveData<Throwable?> = mutableSaveError
     private var savingRound: GameEngine? = null
+    private val mutableAchievements = MutableLiveData<AchievementCollection?>()
+    val achievementCollection: LiveData<AchievementCollection?> = mutableAchievements
+    private val mutableAchievementError = MutableLiveData(false)
+    val achievementError: LiveData<Boolean> = mutableAchievementError
+    private val mutableNotices = MutableLiveData<List<AchievementNotice>>(emptyList())
+    val achievementNotices: LiveData<List<AchievementNotice>> = mutableNotices
+
+    fun reloadAchievements() {
+        mutableAchievementError.value = false
+        val player = activePlayer ?: return
+        viewModelScope.launch {
+            try {
+                val collection = achievements.load(player.id)
+                publishAchievements(collection)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (activePlayer?.id == player.id) mutableAchievementError.value = true
+            }
+        }
+    }
+
+    private fun recordAchievement(event: AchievementEvent) {
+        val player = roundPlayer ?: return
+        viewModelScope.launch {
+            try {
+                val update = achievements.record(player.id, event)
+                publishAchievements(update.collection)
+                if (update.earned.isNotEmpty()) {
+                    mutableNotices.value = mutableNotices.value.orEmpty() +
+                        AchievementNotice(player.fullName, update.earned)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (activePlayer?.id == player.id) mutableAchievementError.value = true
+            }
+        }
+    }
+
+    fun consumeAchievementNotices() { mutableNotices.value = emptyList() }
+
+    private fun publishAchievements(collection: AchievementCollection) {
+        if (activePlayer?.id != collection.playerId) return
+        val shown = mutableAchievements.value
+        // A slow load must not replace progress from a newer gameplay event.
+        if (shown == null || collection.progress.eventCount >= shown.progress.eventCount) {
+            mutableAchievements.value = collection
+            mutableAchievementError.value = false
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -48,6 +108,7 @@ class GameViewModel(
         current.update(deltaSeconds)
         if (current.isFinished) {
             running = false
+            recordAchievement(AchievementEvent.RoundFinished(current.score))
             saveResult(current)
         }
     }
@@ -69,8 +130,18 @@ class GameViewModel(
         }
     }
 
-    fun tap(x: Float, y: Float) { engine?.tap(x, y) }
-    fun collectBonus(): Boolean = engine?.collectBonus() == true
+    fun tap(x: Float, y: Float) {
+        if (!running) return
+        val current = engine ?: return
+        val type = current.tap(x, y) ?: return
+        recordAchievement(AchievementEvent.Hit(current.score, type == BugType.GOLD))
+    }
+
+    fun collectBonus(): Boolean {
+        if (!running || engine?.collectBonus() != true) return false
+        recordAchievement(AchievementEvent.BonusCollected)
+        return true
+    }
 
     fun setTilt(x: Float, y: Float) {
         engine?.apply {

@@ -9,5 +9,6 @@ val gameModule = module {
     single { get<AppDatabase>().gameDao() }
     single<RoundRepository> { RoomRoundRepository(get()) }
     single<GoldQuoteSource> { CbrGoldQuoteSource(androidContext()) }
-    viewModel { GameViewModel(get(), get()) }
+    single<AchievementRepository> { RoomAchievementRepository(get()) }
+    viewModel { GameViewModel(get(), get(), get()) }
 }

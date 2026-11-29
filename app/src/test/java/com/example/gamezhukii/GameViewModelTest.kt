@@ -35,7 +35,7 @@ class GameViewModelTest {
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                GameViewModel(rounds, quotes) as T
+                GameViewModel(rounds, quotes, MemoryAchievementRepository()) as T
         }
         fun owner() = object : ViewModelStoreOwner { override val viewModelStore = store }
         val first = ViewModelProvider(owner(), factory)[GameViewModel::class.java]
@@ -66,7 +66,7 @@ class GameViewModelTest {
     }
 
     @Test fun finishedRoundIsSavedOnceForPlayerWhoStartedIt() {
-        val model = GameViewModel(rounds, quotes)
+        val model = GameViewModel(rounds, quotes, MemoryAchievementRepository())
         model.activePlayer = player
         model.start(config.copy(roundDurationSeconds = 1))
         model.activePlayer = PlayerEntity(8, "Other", "", 1, 1, "", "")
@@ -81,7 +81,7 @@ class GameViewModelTest {
     }
 
     @Test fun onlyExplicitRestartClearsScoreAndResetsTimer() {
-        val model = GameViewModel(rounds, quotes)
+        val model = GameViewModel(rounds, quotes, MemoryAchievementRepository())
         model.activePlayer = player
         model.start(config)
         model.tap(0f, 0f)

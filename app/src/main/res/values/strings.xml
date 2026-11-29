@@ -1,11 +1,9 @@
 <resources>
     <string name="tab_achievements">Достижения</string>
-    <string name="achievements_title">Коллекция достижений</string>
     <string name="achievements_no_player">Игрок не выбран</string>
     <string name="achievements_select_player">Выберите или зарегистрируйте игрока на вкладке «Регистрация». У каждого игрока своя коллекция.</string>
     <string name="achievements_loading">Загружаем прогресс…</string>
-    <string name="achievements_error">Не удалось обновить прогресс. Попробуйте нажать «Обновить».</string>
-    <string name="achievements_refresh">Обновить</string>
+    <string name="achievements_error">Не удалось загрузить прогресс. Откройте вкладку ещё раз.</string>
     <string name="achievements_summary">Получено %1$d из %2$d. Прогресс сохраняется между запусками игры.</string>
     <string name="achievement_first_hit">Первое попадание</string>
     <string name="achievement_first_hit_description">Поймайте первого жука.</string>
@@ -19,8 +17,6 @@
     <string name="achievement_bonus_description">Подберите бонус наклона 3 раза.</string>
     <string name="achievement_gold">Золотая охота</string>
     <string name="achievement_gold_description">Поймайте золотого таракана. Для его появления нужен сохранённый курс золота ЦБ.</string>
-    <string name="achievement_locked_title">○ %1$s</string>
-    <string name="achievement_unlocked_title">✓ %1$s</string>
     <string name="achievement_progress">Прогресс: %1$d / %2$d</string>
     <string name="achievement_received_at">Получено %1$s</string>
     <string name="achievement_received">%1$s — получено достижение: %2$s</string>

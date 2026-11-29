@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
             setupGameSettings()
             setupPlayerSelection()
             setupRecords()
+            setupAchievements()
 
             val difficultyValue = findViewById<TextView>(R.id.difficultyValue)
             val difficultyLevels = resources.getStringArray(R.array.difficulty_levels)
@@ -107,12 +108,18 @@ class MainActivity : AppCompatActivity() {
             R.layout.tab_game,
             R.layout.tab_registration,
             R.layout.tab_records,
+            R.layout.tab_achievements,
             R.layout.tab_rules,
             R.layout.tab_authors,
             R.layout.tab_settings
         )
         pager.adapter = TabsPagerAdapter(layouts)
         pager.offscreenPageLimit = layouts.size
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                if (position == 3) gameModel.reloadAchievements()
+            }
+        })
 
         TabLayoutMediator(tabs, pager) { tab, position ->
             tab.setText(
@@ -120,8 +127,9 @@ class MainActivity : AppCompatActivity() {
                     0 -> R.string.tab_game
                     1 -> R.string.tab_registration
                     2 -> R.string.tab_records
-                    3 -> R.string.tab_rules
-                    4 -> R.string.tab_authors
+                    3 -> R.string.tab_achievements
+                    4 -> R.string.tab_rules
+                    5 -> R.string.tab_authors
                     else -> R.string.tab_settings
                 }
             )
@@ -244,6 +252,39 @@ class MainActivity : AppCompatActivity() {
             }
         }
         reloadPlayers(activePlayer?.id ?: restoredPlayerId)
+    }
+
+    private fun setupAchievements() {
+        val playerText = findViewById<TextView>(R.id.achievementPlayer)
+        val summary = findViewById<TextView>(R.id.achievementSummary)
+        val list = findViewById<ListView>(R.id.achievementsList)
+        fun render() {
+            val player = activePlayer
+            val collection = gameModel.achievementCollection.value?.takeIf { it.playerId == player?.id }
+            playerText.text = if (player == null) getString(R.string.achievements_no_player)
+                else getString(R.string.active_player, player.fullName)
+            summary.text = when {
+                player == null -> getString(R.string.achievements_select_player)
+                gameModel.achievementError.value == true -> getString(R.string.achievements_error)
+                collection == null -> getString(R.string.achievements_loading)
+                else -> getString(R.string.achievements_summary, collection.unlockedAt.size, Achievement.entries.size)
+            }
+            list.visibility = if (collection == null) View.GONE else View.VISIBLE
+            if (collection != null) list.adapter = AchievementAdapter(collection)
+        }
+        gameModel.achievementCollection.observe(this) { render() }
+        gameModel.achievementError.observe(this) { render() }
+        gameModel.achievementNotices.observe(this) { notices ->
+            if (notices.isNotEmpty()) {
+                val message = notices.joinToString("\n") { notice ->
+                    getString(R.string.achievement_received, notice.playerName,
+                        notice.achievements.joinToString(", ") { getString(it.title) })
+                }
+                gameModel.consumeAchievementNotices()
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }
+        render()
     }
 
     private fun setupRecords() {
